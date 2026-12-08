@@ -1,4 +1,4 @@
-name: Build 3D prototype
+name: Build ZIRI
 on:
   push:
     branches: [main]
@@ -30,7 +30,7 @@ jobs:
       - name: Install Blender and render dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb libgl1-mesa-dri libxi6 libxrender1 libxfixes3 libxkbcommon0
+          sudo apt-get install -y xvfb libgl1-mesa-dri libxi6 libxrender1 libxfixes3 libxkbcommon0 mesa-vulkan-drivers
           curl --retry 3 -fL https://download.blender.org/release/Blender4.5/blender-4.5.3-linux-x64.tar.xz -o /tmp/blender.tar.xz
           mkdir -p /tmp/blender
           tar -xJf /tmp/blender.tar.xz -C /tmp/blender --strip-components=1
@@ -59,10 +59,15 @@ jobs:
           godot --headless --path game --editor --import 2>&1 | tee build/import.log
           godot --headless --path game --quit-after 120 2>&1 | tee build/smoke.log
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' build/smoke.log; then exit 1; fi
+      - name: Capture visual preview (software graphics)
+        continue-on-error: true
+        run: |
+          timeout 90s xvfb-run -a godot --path game --rendering-method gl_compatibility --resolution 1280x720 -- --preview
+          test -s build/ziri-preview.png
       - name: Export Windows
         run: |
-          godot --headless --path game --export-release "Windows Desktop" ../build/GameStudio3D.exe
-          test -s build/GameStudio3D.exe
+          godot --headless --path game --export-release "Windows Desktop" ../build/ZIRI.exe
+          test -s build/ZIRI.exe
       - name: Configure Android SDK and debug signing
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.android }}
         run: |
