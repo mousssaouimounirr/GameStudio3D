@@ -69,7 +69,9 @@ for name,defn in rigdata['bones'].items():
     b=arm.edit_bones.new(name);b.head=joints[defn['head']];b.tail=joints[defn['tail']]
     if b.length<.0005:b.tail=b.head+Vector((0,0,.001))
 for name,defn in rigdata['bones'].items():
-    if defn.get('parent') in arm.edit_bones:arm.edit_bones[name].parent=arm.edit_bones[defn['parent']]
+    parent=defn.get('parent')
+    if isinstance(parent,str) and arm.edit_bones.get(parent) is not None:
+        arm.edit_bones[name].parent=arm.edit_bones[parent]
 bpy.ops.object.mode_set(mode='OBJECT')
 rig.show_in_front=True
 by_vertex={}
@@ -244,6 +246,7 @@ def action(name,walk,frames):
 idle=action('Ziri_Idle',False,[1,24,48])
 walk=action('Ziri_Walk_Prototype',True,[1,7,13,19,25,31,37,43,49])
 rig.animation_data.action=idle
+if len(idle.slots):rig.animation_data.action_slot=idle.slots[0]
 scene.frame_set(1)
 # Standalone character studio shares the original editable character collection.
 studio=bpy.data.scenes.new('ZIRI | character studio');studio.collection.children.link(hero)
@@ -257,6 +260,7 @@ def light(name,loc,target,power,size,col):
     d=bpy.data.lights.new(name,'AREA');d.energy=power;d.shape='DISK';d.size=size;d.color=col
     o=bpy.data.objects.new(name,d);studio.collection.objects.link(o);o.location=loc;o.rotation_euler=(Vector(target)-o.location).to_track_quat('-Z','Y').to_euler()
 light('Warm key',(-2,-3,3),(0,0,1.1),450,2.1,(1,.82,.64));light('Soft fill',(2,-2,2),(0,0,1.2),180,2.3,(.72,.84,1));light('Rim',(1,2,3),(0,0,1.2),500,1.5,(1,.77,.48))
+bpy.context.window.scene=studio
 studio.camera=cam('Full body camera',(2.4,-5.2,1.75),(0,0,.93),70)
 studio.render.filepath=str(OUT/'ziri-character.png');studio.frame_set(1)
 bpy.ops.render.render(scene=studio.name,write_still=True)
@@ -265,11 +269,14 @@ studio.render.resolution_x=1000;studio.render.resolution_y=1200
 studio.render.filepath=str(OUT/'ziri-portrait.png');bpy.ops.render.render(scene=studio.name,write_still=True)
 # Animation contact sheet rendered at three points to expose deformation problems.
 rig.animation_data.action=walk
+if len(walk.slots):rig.animation_data.action_slot=walk.slots[0]
 studio.camera=cam('Walk study camera',(3.5,-4.0,1.5),(0,0,.94),65)
 studio.render.resolution_x=640;studio.render.resolution_y=900;studio.cycles.samples=24
 for frame in [1,13,25,37]:
     studio.frame_set(frame);studio.render.filepath=str(OUT/('walk-%02d.png'%frame));bpy.ops.render.render(scene=studio.name,write_still=True)
-rig.animation_data.action=idle;studio.frame_set(1)
+rig.animation_data.action=idle
+if len(idle.slots):rig.animation_data.action_slot=idle.slots[0]
+studio.frame_set(1)
 # Save standalone source before positioning the character in the environment.
 bpy.context.window.scene=studio
 bpy.ops.file.pack_all();bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'ziri-character.blend'))
