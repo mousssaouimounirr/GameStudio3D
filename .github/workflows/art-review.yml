@@ -1,0 +1,39 @@
+name: ZIRI - Blender art review
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'art/**'
+      - '.github/workflows/art-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ziri-art-review
+  cancel-in-progress: true
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install official Blender 4.5 LTS
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1 libxi6 libxrender1 libxfixes3 libxkbcommon0
+          curl --retry 3 -fL https://download.blender.org/release/Blender4.5/blender-4.5.3-linux-x64.tar.xz -o /tmp/blender.tar.xz
+          mkdir -p /tmp/blender
+          tar -xJf /tmp/blender.tar.xz -C /tmp/blender --strip-components=1
+      - name: Generate original architecture and import scan assets
+        run: |
+          /tmp/blender/blender -b --python-exit-code 1 --python art/gate.py
+          test -s art-output/gate-study.blend
+          test -s art-output/gate-study.png
+          cat art-output/asset-report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ZIRI-Art-Gate
+          path: art-output/
+          if-no-files-found: warn
+          retention-days: 30
