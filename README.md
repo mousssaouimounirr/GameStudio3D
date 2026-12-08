@@ -16,3 +16,6 @@ Blender 4.5 LTS generates GLB resources, Godot 4.4.1 builds Windows, Android opt
 
 ## Scope
 First artistic iteration, no combat, horses, conquest or city management yet. Historical research and art refinement ongoing.
+
+## Technical recovery
+Default renderer is Compatibility (OpenGL) to match the verified preview. High-quality Forward+ can be selected explicitly for diagnostics, but Windows Vulkan support has not been verified. This is a technical recovery only, not an approved artistic release.

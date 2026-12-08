@@ -1,4 +1,4 @@
-name: Build ZIRI
+name: Build ZIRI (technical recovery)
 on:
   push:
     branches: [main]
@@ -68,6 +68,8 @@ jobs:
         run: |
           godot --headless --path game --export-release "Windows Desktop" ../build/ZIRI.exe
           test -s build/ZIRI.exe
+          printf '@echo off\r\ncd /d "%%~dp0"\r\nZIRI.exe --rendering-method gl_compatibility --log-file "ziri-startup.log"\r\nif errorlevel 1 pause\r\n' > build/ZIRI-diagnostics.bat
+          printf '@echo off\r\ncd /d "%%~dp0"\r\nZIRI.exe --rendering-method forward_plus --log-file "ziri-forward.log"\r\nif errorlevel 1 pause\r\n' > build/ZIRI-forward-plus.bat
       - name: Configure Android SDK and debug signing
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.android }}
         run: |
@@ -91,4 +93,29 @@ jobs:
           path: |
             build/
             game/assets/generated/
+          if-no-files-found: warn
+  windows-smoke:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: GameStudio3D-build
+          path: candidate
+      - name: Run actual exported Windows executable
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem candidate -Recurse -Filter ZIRI.exe | Select-Object -First 1
+          if (-not $exe) { throw "ZIRI.exe missing" }
+          $log = Join-Path $env:RUNNER_TEMP "ziri-windows.log"
+          $p = Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName -ArgumentList @('--headless','--quit-after','180','--log-file',('"' + $log + '"')) -PassThru -Wait
+          if (Test-Path $log) { Get-Content $log } else { throw "No runtime log produced" }
+          if ($p.ExitCode -ne 0) { throw "Windows executable exited with code $($p.ExitCode)" }
+          if (Select-String -Path $log -Pattern 'SCRIPT ERROR|Parse Error|Failed loading resource|Cannot open' -Quiet) { throw "Runtime errors in exported executable" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Windows-runtime-log
+          path: ${{ runner.temp }}/ziri-windows.log
           if-no-files-found: warn
