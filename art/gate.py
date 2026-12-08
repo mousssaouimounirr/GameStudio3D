@@ -229,6 +229,29 @@ for side in [-1,1]:
         for dy in [-.30,.30]:beam('Counter legs',(x+dx,y+dy,0),(x+dx,y+dy,.8),.07,.06,cedar)
     for dx in [-.9,0,.8]:jar(x+dx,y,.89,random.uniform(.5,.8))
     for j in range(5):jar(x+random.uniform(-1.3,1.3),y+1.65+random.uniform(-.15,.2),0,random.uniform(.55,1.15))
+# Add a glimpse of a lived-in settlement behind the gate, retaining the approved composition.
+for side in [-1,1]:
+    for j in range(2):
+        x=side*(4.6+j*5.2);y=8+j*4.2;w=4.8;d=5.1;h=3.0+j*.45
+        cube('Interior adobe dwelling',(x,y,h/2),(w,d,h),plaster,.065)
+        masonry('Dwelling stone foundation',x-w/2,x+w/2,y-d/2-.04,0,.7,.14)
+        cube('Flat roof cornice',(x,y,h),(w+.22,d+.22,.22),stone)
+        for t in [-1,1]:
+            cube('Roof parapet',(x+t*(w/2-.1),y,h+.28),(.2,d,.52),plaster)
+        cube('Roof parapet',(x,y-d/2,h+.28),(w,.22,.52),plaster)
+        cube('Cedar door',(x,y-d/2-.06,1.0),(.9,.15,2),cedar)
+        for k in range(5):cube('Projecting roof beam',(x-1.6+k*.8,y-d/2-.13,h-.25),(.13,.5,.16),cedar)
+        cube('Deep window recess',(x+1.4,y-d/2-.07,2.1),(.48,.12,.66),iron)
+        for k in range(3):cube('Cedar lattice',(x+1.23+k*.17,y-d/2-.16,2.1),(.035,.045,.66),cedar,.004)
+# Low stone edging, baskets represented by coiled terracotta vessels, and timber details.
+for side in [-1,1]:
+    for j in range(4):
+        x=side*(6.1+j*.68);y=-3.85
+        jar(x,y,0,random.uniform(.45,.85))
+    for k in range(3):
+        x=side*(2.5+k*.37)
+        cube('Threshold weathered masonry',(x,-3.0,.07),(.32,.44,.17),stone,.035)
+
 # Scan assets enrich foreground and mountain silhouettes.
 scan('namaqualand_boulder_02',(-7,-12,0),3.7,.3)
 scan('namaqualand_boulder_03',(7,-10,0),3.1,-.3)
