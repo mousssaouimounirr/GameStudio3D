@@ -32,7 +32,7 @@ def shader(name,color,rough=.75,metal=0,weave=False,skin=False):
     bump=nd.new('ShaderNodeBump');bump.inputs['Strength'].default_value=.24 if weave else .12;bump.inputs['Distance'].default_value=.012 if weave else .008
     lk.new(noise.outputs['Fac'],bump.inputs['Height']);lk.new(bump.outputs[0],p.inputs['Normal'])
     return m
-skin=shader('Ziri | warm olive skin',(.34,.17,.086),.53,skin=True)
+skin=shader('Ziri | warm olive skin',(.40,.235,.145),.57,skin=True)
 indigo=shader('Ziri | indigo dyed wool',(.035,.075,.105),.88,weave=True)
 linen=shader('Ziri | natural linen',(.51,.39,.24),.88,weave=True)
 leather=shader('Ziri | tanned leather',(.12,.06,.025),.72)
@@ -55,6 +55,17 @@ for line in fetch('3dobjs/base.obj').read_text().splitlines():
         refs=[v.split('/') for v in p[1:]]
         faces.append((tuple(int(v[0])-1 for v in refs),tuple(int(v[1])-1 if len(v)>1 and v[1] else -1 for v in refs)))
 if len(faces)<1000:raise RuntimeError('Expected complete MakeHuman body topology')
+# Apply authored MakeHuman male morph before computing anatomical joints and skin weights.
+# This is a fictional character shape, not a reconstruction of a historical person's face.
+morph=fetch('targets/macrodetails/caucasian-male-young.target')
+mv=[list(v) for v in verts]
+for line in morph.read_text().splitlines():
+    p=line.split()
+    if len(p)==4 and p[0].isdigit():
+        i=int(p[0])
+        if i<len(mv):
+            for k in range(3):mv[i][k]+=float(p[k+1])*.92
+verts=[tuple(v) for v in mv]
 ids=sorted({i for f,_ in faces for i in f});bottom=min(verts[i][1] for i in ids);top=max(verts[i][1] for i in ids);scale=1.79/(top-bottom)
 coords=[Vector((x*scale,-z*scale,(y-bottom)*scale)) for x,y,z in verts]
 rigdata=json.loads(fetch('rigs/default.mhskel').read_text())
@@ -185,14 +196,14 @@ curves=bpy.data.curves.new('Ziri beard strands','CURVE');curves.dimensions='3D';
 for f,_ in parts['skin']:
     if len(f)<3:continue
     p=[coords[i] for i in f];c=sum(p,Vector())/len(p);n=(p[1]-p[0]).cross(p[2]-p[0]).normalized()
-    if c.z<1.53 or c.z>1.64 or abs(c.x)>.082 or c.y>cy+.015 or n.y>-.18:continue
+    if c.z<1.515 or c.z>1.655 or abs(c.x)>.092 or c.y>cy+.015 or n.y>-.18:continue
     if c.z>1.59 and abs(c.x)<.024:continue
-    for j in range(9):
+    for j in range(24):
         a,b=random.random(),random.random()
         if a+b>1:a,b=1-a,1-b
         pos=p[0]+a*(p[1]-p[0])+b*(p[2]-p[0])+n*.002
         sp=curves.splines.new('POLY');sp.points.add(2)
-        for pt,v in zip(sp.points,[pos,pos+n*.003+Vector((0,0,-.004)),pos+n*.005+Vector((0,0,-.009))]):pt.co=(*v,1)
+        for pt,v in zip(sp.points,[pos,pos+n*.003+Vector((0,0,-.004)),pos+n*.008+Vector((0,0,-.013))]):pt.co=(*v,1)
 beard=link(bpy.data.objects.new('Ziri | short individual beard hairs',curves));curves.materials.append(dark)
 # Convert curves to mesh for skinned export.
 bpy.ops.object.select_all(action='DESELECT');beard.select_set(True);bpy.context.view_layer.objects.active=beard;bpy.ops.object.convert(target='MESH');beard=bpy.context.object;deform(beard,False,'head')
@@ -216,6 +227,8 @@ disc('Ziri | shield iron edging',[(.30,.185),(.318,.185),(.326,.175),(.32,.155),
 disc('Ziri | raised iron umbo',[(.001,.30),(.035,.29),(.06,.27),(.082,.245)],iron,'spine02')
 for i in range(12):
     a=i*math.tau/12;sphere('Shield rivet',(math.cos(a)*.285,.199,1.16+math.sin(a)*.285),(.009,.005,.009),bronze,'spine02')
+# Reference-inspired costume is a separate editable source module.
+exec(compile((pathlib.Path.cwd()/'art'/'warrior_costume.py').read_text(),'warrior_costume.py','exec'))
 # Articulate original rig using world-axis rotations mapped into each bone's rest local frame.
 def rotation(name,q):
     b=rig.pose.bones[name];rest=b.bone.matrix_local.to_quaternion();b.rotation_mode='QUATERNION';b.rotation_quaternion=rest.inverted()@q@rest
@@ -225,10 +238,11 @@ def pose(phase,walk=False):
         b.location=(0,0,0)
     for side in ['L','R']:
         name='upperarm01.'+side;b=rig.pose.bones[name];direction=(b.bone.tail_local-b.bone.head_local).normalized()
-        target=Vector((.22 if direction.x>0 else -.22,-.035,-.97)).normalized()
+        target=Vector((.32 if direction.x>0 else -.32,-.13,-.94)).normalized()
         q=direction.rotation_difference(target)
         swing=(.22*math.sin(phase)*(1 if side=='L' else -1)) if walk else (.07 if side=='L' else -.04)
         rotation(name,Quaternion(Vector((1,0,0)),swing)@q)
+        rotation('lowerarm01.'+side,Quaternion(Vector((0,0,1)),(-1 if direction.x>0 else 1)*(.46 if side=='R' else .64)))
         if walk:
             phase2=phase+(0 if side=='L' else math.pi)
             rotation('upperleg01.'+side,Quaternion(Vector((1,0,0)),.36*math.sin(phase2)))
@@ -248,6 +262,7 @@ walk=action('Ziri_Walk_Prototype',True,[1,7,13,19,25,31,37,43,49])
 rig.animation_data.action=idle
 if len(idle.slots):rig.animation_data.action_slot=idle.slots[0]
 scene.frame_set(1)
+add_pose_equipment()
 # Standalone character studio shares the original editable character collection.
 studio=bpy.data.scenes.new('ZIRI | character studio');studio.collection.children.link(hero)
 studio.render.engine='CYCLES';studio.cycles.samples=48;studio.cycles.use_denoising=True
@@ -261,16 +276,16 @@ def light(name,loc,target,power,size,col):
     o=bpy.data.objects.new(name,d);studio.collection.objects.link(o);o.location=loc;o.rotation_euler=(Vector(target)-o.location).to_track_quat('-Z','Y').to_euler()
 light('Warm key',(-2,-3,3),(0,0,1.1),450,2.1,(1,.82,.64));light('Soft fill',(2,-2,2),(0,0,1.2),180,2.3,(.72,.84,1));light('Rim',(1,2,3),(0,0,1.2),500,1.5,(1,.77,.48))
 bpy.context.window.scene=studio
-studio.camera=cam('Full body camera',(2.4,-5.2,1.75),(0,0,.93),70)
+studio.camera=cam('Full body camera',(2.4,-5.8,1.85),(0,0,1.19),60)
 studio.render.filepath=str(OUT/'ziri-character.png');studio.frame_set(1)
 bpy.ops.render.render(scene=studio.name,write_still=True)
-studio.camera=cam('Portrait camera',(.60,-1.55,1.76),(0,0,1.59),85)
+studio.camera=cam('Portrait camera',(.47,-1.48,1.71),(0,0,1.59),85)
 studio.render.resolution_x=1000;studio.render.resolution_y=1200
 studio.render.filepath=str(OUT/'ziri-portrait.png');bpy.ops.render.render(scene=studio.name,write_still=True)
 # Animation contact sheet rendered at three points to expose deformation problems.
 rig.animation_data.action=walk
 if len(walk.slots):rig.animation_data.action_slot=walk.slots[0]
-studio.camera=cam('Walk study camera',(3.5,-4.0,1.5),(0,0,.94),65)
+studio.camera=cam('Walk study camera',(3.5,-4.8,1.5),(0,0,1.15),55)
 studio.render.resolution_x=640;studio.render.resolution_y=900;studio.cycles.samples=24
 for frame in [1,13,25,37]:
     studio.frame_set(frame);studio.render.filepath=str(OUT/('walk-%02d.png'%frame));bpy.ops.render.render(scene=studio.name,write_still=True)
@@ -294,5 +309,5 @@ scene.render.resolution_x=1600;scene.render.resolution_y=1000;scene.cycles.sampl
 scene.render.filepath=str(OUT/'ziri-at-the-gate.png');scene.frame_set(1)
 bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'ziri-world.blend'))
 bpy.ops.render.render(scene=scene.name,write_still=True)
-report={'source':'MakeHuman HM08 CC0 body, original CC0 default skeleton and default_weights.mhw','body_faces':len(faces),'bones':len(arm.bones),'mesh_objects':sum(o.type=='MESH' for o in hero.objects),'actions':[idle.name,walk.name],'limitations':['Original wardrobe is a first pass; cloth and facial detail need visual review','Walk is hand-authored procedural keyframes, not motion capture','GLB procedural textures require baking before engine integration']}
+report={'source':'MakeHuman HM08 CC0 body, original CC0 default skeleton and default_weights.mhw','body_faces':len(faces),'bones':len(arm.bones),'mesh_objects':sum(o.type=='MESH' for o in hero.objects),'actions':[idle.name,walk.name],'limitations':['Reference-inspired original costume; face, cloth and equipment require visual review','Walk is hand-authored procedural keyframes, not motion capture','GLB procedural textures require baking before engine integration']}
 (OUT/'character-report.json').write_text(json.dumps(report,indent=2))
