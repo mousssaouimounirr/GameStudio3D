@@ -3,6 +3,14 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      android:
+        description: 'Also build Android APK'
+        type: boolean
+        default: false
+concurrency:
+  group: gamestudio-build-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -15,6 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.android }}
         with:
           distribution: temurin
           java-version: '17'
@@ -51,14 +60,18 @@ jobs:
           godot --headless --path game --quit-after 120 2>&1 | tee build/smoke.log
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' build/smoke.log; then exit 1; fi
       - name: Export Windows
-        run: godot --headless --path game --export-release "Windows Desktop" ../build/GameStudio3D.exe
+        run: |
+          godot --headless --path game --export-release "Windows Desktop" ../build/GameStudio3D.exe
+          test -s build/GameStudio3D.exe
       - name: Configure Android SDK and debug signing
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.android }}
         run: |
           "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-34" "build-tools;34.0.0" "platforms;android-35" "build-tools;35.0.0"
           mkdir -p "$HOME/.android" "$HOME/.config/godot"
           keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s"\nexport/android/debug_keystore_user = "androiddebugkey"\nexport/android/debug_keystore_pass = "android"\n' "$ANDROID_SDK_ROOT" "$JAVA_HOME" "$HOME/.android/debug.keystore" > "$HOME/.config/godot/editor_settings-4.4.tres"
       - name: Export Android
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.android }}
         run: |
           export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore"
           export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
