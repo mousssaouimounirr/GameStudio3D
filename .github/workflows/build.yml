@@ -2,6 +2,10 @@ name: Build ZIRI (technical recovery)
 on:
   push:
     branches: [main]
+    paths:
+      - 'game/**'
+      - 'blender/**'
+      - '.github/workflows/build.yml'
   workflow_dispatch:
     inputs:
       android:
