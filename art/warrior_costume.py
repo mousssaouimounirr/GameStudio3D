@@ -79,10 +79,10 @@ for j in range(4):
 for j in range(4):
     ringcloth('Indigo scarf fold '+str(j),[(1.37+j*.025,.17-j*.008,.14-j*.006,0,0),(1.40+j*.025,.182-j*.008,.152-j*.006,0,0)],indigo,.06,bone='spine01')
 # Sculpted shoulder mantle and long back cape. Continuous high-density cloth, not cylinders.
-def cape_piece(name,start,end,z_top,z_bottom,mat,rows=45,cols=86,wide=.43):
+def cape_piece(name,start,end,z_top,z_bottom,mat,rows=45,cols=86,wide=.43,t0=0,t1=1):
     v=[];f=[]
     for j in range(rows+1):
-        t=j/rows
+        t=t0+(t1-t0)*j/rows
         for i in range(cols+1):
             u=i/cols;a=start+(end-start)*u
             rx=.20+(wide-.20)*t**.8;ry=.15+.19*t
@@ -95,7 +95,8 @@ def cape_piece(name,start,end,z_top,z_bottom,mat,rows=45,cols=86,wide=.43):
     deform(o,False,'spine02');return o
 cape_piece('Long ochre wool mantle',-.06,math.pi+.10,1.42,.27,ochre,52,96,.49)
 cape_piece('Shoulder cape | overlapping drape',-.72,math.pi+.72,1.46,1.18,ochre,20,90,.32)
-cape_piece('Mantle contrasting lower stripe',-.06,math.pi+.10,.39,.33,indigo,6,96,.49)
+stripe=cape_piece('Mantle contrasting lower stripe',-.06,math.pi+.10,1.42,.27,indigo,8,96,.497,.88,.94)
+for v in stripe.data.vertices:v.co.y+=.004
 # Rigid leather belt and harness with hand-cut stitching and metal fittings.
 def ribbon(name,points,width,mat,bone='spine02'):
     v=[];f=[]
@@ -161,6 +162,21 @@ def add_pose_equipment():
         for x in ([-.085,.085] if z else [0]):
             rr=.041 if z==0 else .024
             posed_tube('Bronze shield fitting',(cx+x,cy-.025,cz+z),(cx+x,cy-.06,cz+z),rr,rr*.7,bronze,bone,24)
+    # Repeating engraved lozenges and chevrons in the leather field.
+    for i in range(12):
+        a=i*math.tau/12
+        def pt(t,r):
+            rx,rz=contour(t);return (cx+r*rx*math.cos(t),cy-.04,cz+r*rz*math.sin(t))
+        diamond=[pt(a,.60),pt(a+.11,.72),pt(a,.82),pt(a-.11,.72)]
+        for j in range(4):posed_tube('Embossed geometric lozenge',diamond[j],diamond[(j+1)%4],.0023,.0023,leather,bone,6)
+    # Sheathed sword hangs from the waist, with bronze chape and guard.
+    bone='spine04'
+    h=Vector((.21,-.105,1.08));tip=Vector((.38,.025,.38));axis=(tip-h).normalized()
+    posed_tube('Leather-covered sword scabbard',h,tip,.037,.023,leather,bone,12)
+    posed_tube('Scabbard bronze chape',tip-axis*.09,tip,.029,.023,bronze,bone,12)
+    posed_tube('Sword hilt',h-axis*.14,h,.022,.021,leather,bone,16)
+    posed_tube('Sword crossguard',h+Vector((-.075,0,0)),h+Vector((.075,0,0)),.014,.014,bronze,bone,12)
+    posed_tube('Sword bronze pommel',h-axis*.17,h-axis*.135,.031,.024,bronze,bone,16)
     # Spear in the right hand, visual prop only.
     bone='wrist.R';hand=rig.pose.bones[bone].head
     a=Vector((hand.x,hand.y-.02,.045));b=Vector((hand.x,hand.y-.02,2.18))
