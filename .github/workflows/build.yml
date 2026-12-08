@@ -21,9 +21,17 @@ jobs:
       - name: Install Blender and render dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender xvfb libgl1-mesa-dri
+          sudo apt-get install -y xvfb libgl1-mesa-dri libxi6 libxrender1 libxfixes3 libxkbcommon0
+          curl --retry 3 -fL https://download.blender.org/release/Blender4.5/blender-4.5.3-linux-x64.tar.xz -o /tmp/blender.tar.xz
+          mkdir -p /tmp/blender
+          tar -xJf /tmp/blender.tar.xz -C /tmp/blender --strip-components=1
+          sudo ln -sf /tmp/blender/blender /usr/local/bin/blender
+          /usr/local/bin/blender -b --python-expr "import numpy; print(numpy.__version__)" --python-exit-code 1
       - name: Generate 3D assets
-        run: blender -b --python-exit-code 1 --python blender/generate.py
+        run: |
+          /usr/local/bin/blender -b --python-exit-code 1 --python blender/generate.py
+          test -s game/assets/generated/world.glb
+          test -s game/assets/generated/avatar.glb
       - name: Install Godot and templates
         run: |
           set -eux
@@ -37,6 +45,7 @@ jobs:
           cp -a /tmp/godot-templates/templates/. "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/"
       - name: Import and smoke test
         run: |
+          set -o pipefail
           mkdir -p build
           godot --headless --path game --editor --import 2>&1 | tee build/import.log
           godot --headless --path game --quit-after 120 2>&1 | tee build/smoke.log
