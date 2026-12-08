@@ -67,6 +67,7 @@ func _ready():
 	avatar = load("res://assets/generated/avatar.glb").instantiate()
 	player.add_child(avatar)
 	avatar.position.y = -0.925
+	avatar.rotation.y = PI
 	for side in ["L","R"]:
 		var sign_x := -1.0 if side == "L" else 1.0
 		add_limb("leg"+side,Vector3(sign_x*0.13,0.82,0),["Leg_"+side,"Boot_"+side,"Foot_"+side])
@@ -90,7 +91,7 @@ func _ready():
 	guard = load("res://assets/generated/avatar.glb").instantiate()
 	add_child(guard)
 	guard.position = Vector3(2.4,0.1,18)
-	guard.rotation.y = PI
+	guard.rotation.y = 0.0
 	create_hud()
 	if not preview and DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -162,7 +163,7 @@ func _physics_process(delta):
 		player.velocity.y = 4.5
 	player.move_and_slide()
 	if dir.length() > 0.05:
-		avatar.rotation.y = lerp_angle(avatar.rotation.y,atan2(-dir.x,-dir.z),minf(delta*12,1.0))
+		avatar.rotation.y = lerp_angle(avatar.rotation.y,atan2(dir.x,dir.z),minf(delta*12,1.0))
 		gait += delta*(11.0 if speed>4 else 8.0)
 	var motion := minf(Vector2(player.velocity.x,player.velocity.z).length()/3.5,1.0)
 	for key in limbs:
