@@ -32,6 +32,8 @@ git -C "$STATE/bridge" fetch origin "$REV"
 git -C "$STATE/bridge" checkout --detach "$REV"
 # Pin the matching MCP server from the fork's documented configuration.
 python3 -m venv "$STATE/venv"
-"$STATE/venv/bin/pip" install 'blender-mcp==1.6.4'
+"$STATE/venv/bin/pip" install 'blender-mcp==1.6.4' 'mcp>=1.8,<2'
+"$STATE/venv/bin/pip" check
+"$STATE/venv/bin/python" -c 'from mcp.server.fastmcp import FastMCP; from importlib.metadata import version; print("Compatible MCP SDK:", version("mcp"))'
 printf '%s\n' "$BLENDER" > "$STATE/blender-path"
 echo "Setup complete. Start or test with bash cloud-blender/start-mcp.sh."
