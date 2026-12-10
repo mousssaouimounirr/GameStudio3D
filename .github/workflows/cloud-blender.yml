@@ -1,0 +1,40 @@
+name: ZIRI - Cloud Blender MCP verification
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'cloud-blender/**'
+      - '.github/workflows/cloud-blender.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ziri-blender-mcp
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore Blender
+        uses: actions/cache@v4
+        with:
+          path: /tmp/blender
+          key: blender-linux-x64-4.5.3-official-v1
+      - name: Prepare cloud workbench
+        run: bash cloud-blender/setup.sh
+      - name: Verify live MCP connection, editable scene and viewport
+        run: python3 cloud-blender/smoke.py
+      - name: Save Blender server logs
+        if: always()
+        run: |
+          mkdir -p build/mcp-review
+          cp "$HOME/.cache/ziri-blender/bridge/.run/blender.log" build/mcp-review/blender.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ZIRI-cloud-MCP-verification
+          path: build/mcp-review/
+          if-no-files-found: warn
+          retention-days: 7
