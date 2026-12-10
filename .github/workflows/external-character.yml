@@ -1,0 +1,63 @@
+name: ZIRI - external character review
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'external-art/**'
+      - '.github/workflows/external-character.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ziri-external-character
+  cancel-in-progress: true
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore pinned Blender distribution
+        id: blender-cache
+        uses: actions/cache@v4
+        with:
+          path: /tmp/blender
+          key: blender-linux-x64-4.5.3-official-v1
+      - name: Install official Blender 4.5 LTS
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1 libxi6 libxrender1 libxfixes3 libxkbcommon0
+          set -euo pipefail
+          if [ ! -x /tmp/blender/blender ]; then
+            file=blender-4.5.3-linux-x64.tar.xz
+            downloaded=0
+            for base in https://mirror.blender.org/release/Blender4.5 https://download.blender.org/release/Blender4.5 https://mirrors.zju.edu.cn/blender/release/Blender4.5 https://mirror.nju.edu.cn/blender/release/Blender4.5; do
+              echo "Trying $base"
+              rm -f /tmp/blender.tar.xz
+              if curl --retry 2 --retry-delay 3 --connect-timeout 15 --max-time 240 -fL "$base/$file" -o /tmp/blender.tar.xz && [ "$(stat -c%s /tmp/blender.tar.xz)" = 377397328 ] && xz -t /tmp/blender.tar.xz; then
+                downloaded=1
+                break
+              fi
+            done
+            test "$downloaded" = 1
+            mkdir -p /tmp/blender
+            tar -xJf /tmp/blender.tar.xz -C /tmp/blender --strip-components=1
+          fi
+          /tmp/blender/blender --version
+          /tmp/blender/blender -b --python-exit-code 1 --python-expr "import bpy, numpy; assert bpy.app.version == (4,5,3)"
+      - name: Cache original character meshes
+        uses: actions/cache@v4
+        with:
+          path: build/character-candidates
+          key: ziri-external-character-meshes-v1
+      - name: Render imported textured warriors and editable variants
+        run: |
+          /tmp/blender/blender -b --python-exit-code 1 --python external-art/character_review.py
+          cat candidate-output/report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ZIRI-external-character-review
+          path: candidate-output/
+          if-no-files-found: warn
+          retention-days: 30
