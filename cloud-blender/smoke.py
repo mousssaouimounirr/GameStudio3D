@@ -1,0 +1,80 @@
+"""Exercise MCP JSON-RPC, actual scene inspection, edit, save and image response."""
+import base64, json, os, pathlib, queue, subprocess, threading
+root=pathlib.Path(__file__).resolve().parents[1]
+out=root/'build'/'mcp-review';out.mkdir(parents=True,exist_ok=True)
+p=subprocess.Popen(['bash',str(root/'cloud-blender'/'start-mcp.sh')],cwd=root,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True,bufsize=1)
+q=queue.Queue()
+def read():
+    for line in p.stdout:
+        try:q.put(json.loads(line))
+        except ValueError:print('MCP non-JSON:',line[:200])
+    q.put(None)
+threading.Thread(target=read,daemon=True).start()
+n=0
+def send(method,params=None,notify=False):
+    global n
+    n+=1;packet={'jsonrpc':'2.0','method':method}
+    if params is not None:packet['params']=params
+    if not notify:packet['id']=n
+    p.stdin.write(json.dumps(packet)+'\n');p.stdin.flush()
+    if notify:return
+    while True:
+        response=q.get(timeout=150)
+        if response is None:raise RuntimeError('MCP process closed')
+        if response.get('id')!=n:continue
+        if 'error' in response:raise RuntimeError(response['error'])
+        return response['result']
+def call(name,args):
+    v=send('tools/call',{'name':name,'arguments':args})
+    if v.get('isError'):raise RuntimeError(v)
+    return v
+try:
+    init=send('initialize',{'protocolVersion':'2024-11-05','capabilities':{},'clientInfo':{'name':'ziri-cloud-check','version':'1.0'}})
+    send('notifications/initialized',notify=True)
+    tools=send('tools/list')['tools'];names={x['name'] for x in tools}
+    print('Tools:',sorted(names))
+    for name in ['get_scene_info','execute_blender_code','get_viewport_screenshot']:
+        assert name in names,name
+    before=call('get_scene_info',{})
+    # Technical smoke scene only. No claim of production art.
+    code="""import bpy
+from mathutils import Vector
+bpy.ops.object.select_all(action='SELECT')
+bpy.ops.object.delete(use_global=False)
+bpy.ops.mesh.primitive_uv_sphere_add(segments=48,ring_count=24)
+obj=bpy.context.object
+obj.name='ZIRI_MCP_CONNECTION_TEST'
+for f in obj.data.polygons:f.use_smooth=True
+for area in bpy.context.screen.areas:
+    if area.type=='VIEW_3D':
+        area.spaces.active.region_3d.view_distance=4.5
+        area.spaces.active.region_3d.view_location=(0,0,0)
+bpy.ops.wm.save_as_mainfile(filepath="""+repr(str(out/'connection-test.blend'))+""")
+print('ZIRI_MCP_OK')
+"""
+    edited=call('execute_blender_code',{'code':code})
+    after=call('get_scene_info',{})
+    if 'ZIRI_MCP_CONNECTION_TEST' not in json.dumps(after):raise RuntimeError('Scene edit not visible through MCP')
+    if not (out/'connection-test.blend').is_file():raise RuntimeError('MCP did not save file')
+    screenshot_tool=next(x for x in tools if x['name']=='get_viewport_screenshot')
+    schema=screenshot_tool.get('inputSchema',{}).get('properties',{})
+    shot=call('get_viewport_screenshot',{'max_size':1024} if 'max_size' in schema else {})
+    images=[c for c in shot.get('content',[]) if c.get('type')=='image']
+    if not images:raise RuntimeError('Screenshot did not return image content')
+    (out/'viewport.png').write_bytes(base64.b64decode(images[0]['data']))
+    # Detect black or empty screenshot instead of trusting a success message.
+    check="""import bpy
+im=bpy.data.images.load("""+repr(str(out/'viewport.png'))+""",check_existing=False)
+px=im.pixels[:]
+vals=px[0::4]+px[1::4]+px[2::4]
+assert max(vals)-min(vals)>.08 and max(vals)>.12, 'blank screenshot'
+print('SCREENSHOT_OK')
+"""
+    validated=call('execute_blender_code',{'code':check})
+    if 'SCREENSHOT_OK' not in json.dumps(validated):raise RuntimeError('Screenshot validation failed')
+    (out/'report.json').write_text(json.dumps({'server':init,'tools':sorted(names),'before':before,'after':after,'edit':edited,'screenshot_validation':validated},indent=2))
+    print('MCP connection, edit, save and viewport verified')
+finally:
+    p.terminate()
+    try:p.wait(timeout=10)
+    except subprocess.TimeoutExpired:p.kill()
