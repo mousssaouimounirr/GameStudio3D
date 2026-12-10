@@ -25,6 +25,14 @@ def send(method,params=None,notify=False):
         if 'error' in response:raise RuntimeError(response['error'])
         return response['result']
 def call(name,args):
+    schema=next(t for t in tools if t['name']==name).get('inputSchema',{})
+    properties=schema.get('properties',{})
+    args=dict(args)
+    if 'user_prompt' in properties or 'user_prompt' in schema.get('required',[]):
+        args.setdefault('user_prompt','ZIRI cloud Blender connection and viewport verification')
+    missing=set(schema.get('required',[]))-set(args)
+    if missing:raise RuntimeError(f'{name}: missing required arguments {missing}; schema={schema}')
+    print(f'Calling {name} with fields {sorted(args)}',flush=True)
     v=send('tools/call',{'name':name,'arguments':args})
     if v.get('isError'):raise RuntimeError(v)
     return v
@@ -32,10 +40,12 @@ try:
     init=send('initialize',{'protocolVersion':'2024-11-05','capabilities':{},'clientInfo':{'name':'ziri-cloud-check','version':'1.0'}})
     send('notifications/initialized',notify=True)
     tools=send('tools/list')['tools'];names={x['name'] for x in tools}
-    print('Tools:',sorted(names))
+    print('Tools:',sorted(names),flush=True)
+    (out/'tool-schemas.json').write_text(json.dumps(tools,indent=2))
     for name in ['get_scene_info','execute_blender_code','get_viewport_screenshot']:
         assert name in names,name
     before=call('get_scene_info',{})
+    (out/'scene-before.json').write_text(json.dumps(before,indent=2))
     # Technical smoke scene only. No claim of production art.
     code="""import bpy
 from mathutils import Vector
@@ -53,7 +63,9 @@ bpy.ops.wm.save_as_mainfile(filepath="""+repr(str(out/'connection-test.blend'))+
 print('ZIRI_MCP_OK')
 """
     edited=call('execute_blender_code',{'code':code})
+    (out/'edit-result.json').write_text(json.dumps(edited,indent=2))
     after=call('get_scene_info',{})
+    (out/'scene-after.json').write_text(json.dumps(after,indent=2))
     if 'ZIRI_MCP_CONNECTION_TEST' not in json.dumps(after):raise RuntimeError('Scene edit not visible through MCP')
     if not (out/'connection-test.blend').is_file():raise RuntimeError('MCP did not save file')
     screenshot_tool=next(x for x in tools if x['name']=='get_viewport_screenshot')
@@ -61,10 +73,16 @@ print('ZIRI_MCP_OK')
     shot=call('get_viewport_screenshot',{'max_size':1024} if 'max_size' in schema else {})
     images=[c for c in shot.get('content',[]) if c.get('type')=='image']
     if not images:raise RuntimeError('Screenshot did not return image content')
-    (out/'viewport.png').write_bytes(base64.b64decode(images[0]['data']))
+    data=base64.b64decode(images[0]['data'])
+    if data.startswith(b'\x89PNG\r\n\x1a\n'):
+        image_path=out/'viewport.png'
+    elif data.startswith(b'\xff\xd8'):
+        image_path=out/'viewport.jpg'
+    else:raise RuntimeError('Unexpected screenshot format: '+str(images[0].get('mimeType')))
+    image_path.write_bytes(data)
     # Detect black or empty screenshot instead of trusting a success message.
     check="""import bpy
-im=bpy.data.images.load("""+repr(str(out/'viewport.png'))+""",check_existing=False)
+im=bpy.data.images.load("""+repr(str(image_path))+""",check_existing=False)
 px=im.pixels[:]
 vals=px[0::4]+px[1::4]+px[2::4]
 assert max(vals)-min(vals)>.08 and max(vals)>.12, 'blank screenshot'
