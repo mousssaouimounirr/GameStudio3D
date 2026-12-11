@@ -19,7 +19,7 @@ def send(method,params=None,notify=False):
     p.stdin.write(json.dumps(packet)+'\n');p.stdin.flush()
     if notify:return
     while True:
-        response=q.get(timeout=150)
+        response=q.get(timeout=300)
         if response is None:raise RuntimeError('MCP process closed')
         if response.get('id')!=n:continue
         if 'error' in response:raise RuntimeError(response['error'])
@@ -57,7 +57,11 @@ for screen in bpy.data.screens:
         if area.type=='VIEW_3D':
             area.spaces.active.region_3d.view_perspective='CAMERA'
             area.spaces.active.region_3d.view_camera_zoom=0
-            area.spaces.active.shading.type='MATERIAL'
+            area.spaces.active.shading.type='SOLID'
+            area.spaces.active.shading.color_type='MATERIAL'
+            area.spaces.active.shading.show_shadows=False
+            area.spaces.active.shading.show_cavity=False
+            area.spaces.active.overlay.show_overlays=False
 bpy.ops.wm.save_as_mainfile(filepath="""+repr(str(out/'city-inspected.blend'))+""")
 print('ZIRI_CITY_MCP_OK')
 """
@@ -69,7 +73,7 @@ print('ZIRI_CITY_MCP_OK')
     if not (out/'city-inspected.blend').is_file():raise RuntimeError('MCP did not save file')
     screenshot_tool=next(x for x in tools if x['name']=='get_viewport_screenshot')
     schema=screenshot_tool.get('inputSchema',{}).get('properties',{})
-    shot=call('get_viewport_screenshot',{'max_size':1024} if 'max_size' in schema else {})
+    shot=call('get_viewport_screenshot',{'max_size':640} if 'max_size' in schema else {})
     images=[c for c in shot.get('content',[]) if c.get('type')=='image']
     if not images:raise RuntimeError('Screenshot did not return image content')
     data=base64.b64decode(images[0]['data'])
