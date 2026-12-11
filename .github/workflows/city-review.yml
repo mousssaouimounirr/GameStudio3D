@@ -1,0 +1,55 @@
+name: ZIRI - Maghrebi city art review
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'cloud-city/**'
+      - '.github/workflows/city-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ziri-city-review
+  cancel-in-progress: true
+jobs:
+  city:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: /tmp/blender
+          key: blender-linux-x64-4.5.3-official-v1
+      - uses: actions/cache@v4
+        with:
+          path: build/art-cache
+          key: ziri-city-assets-v1-${{ hashFiles('cloud-city/build_city.py') }}
+          restore-keys: |
+            ziri-city-assets-v1-
+            ziri-art-assets-
+      - name: Prepare Blender and MCP
+        run: bash cloud-blender/setup.sh
+      - name: Build city and render three actual camera views
+        run: |
+          BLENDER="$(cat "$HOME/.cache/ziri-blender/blender-path")"
+          "$BLENDER" -b --python-exit-code 1 --python cloud-city/build_city.py
+          test -s city-output/ziri-city.blend
+          test -s city-output/01-approach.png
+          test -s city-output/02-market.png
+          test -s city-output/03-overview.png
+          cat city-output/asset-report.json
+      - name: Inspect city with Blender MCP
+        run: python3 cloud-city/inspect_city.py
+      - name: Preserve server diagnostics
+        if: always()
+        run: |
+          mkdir -p city-output/mcp-review
+          cp "$HOME/.cache/ziri-blender/bridge/.run/blender.log" city-output/mcp-review/blender.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ZIRI-Maghrebi-city-review
+          path: city-output/
+          if-no-files-found: warn
+          retention-days: 30
